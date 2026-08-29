@@ -1,0 +1,6 @@
+{
+  "name": "EAR — Anglican Baptism Records",
+  "description": "Anglican Church baptism records management, member certificate lookup, and PDF export system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

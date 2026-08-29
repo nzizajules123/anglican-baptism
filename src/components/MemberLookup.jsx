@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { httpsCallable } from 'firebase/functions';
 import { Search, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
-import { functions } from '../firebase';
+import { functions, httpsCallable } from '../firebase';
 import CertificateCard from './CertificateCard';
 
 export default function MemberLookup() {
@@ -25,10 +24,10 @@ export default function MemberLookup() {
     } catch (err) {
       if (err.code === 'functions/resource-exhausted') {
         setStatus('rate-limited');
-        setErrorMessage('Too many attempts. Please wait 15 minutes before trying again.');
+        setErrorMessage('Too many attempts. Please wait a few moments before trying again.');
       } else {
         setStatus('error');
-        setErrorMessage('No record was found for that code. Check it and try again.');
+        setErrorMessage('No record was found for that code. Please check your certificate code.');
       }
     }
   }
@@ -99,8 +98,7 @@ export default function MemberLookup() {
       </form>
 
       <p className="font-sans text-xs text-ink/40 mt-6 leading-relaxed">
-        Lost your code? Contact the church office in person so we can verify your identity and
-        recover it.
+        Lost your code? Contact the parish registry office to recover your official baptism certificate number.
       </p>
     </div>
   );

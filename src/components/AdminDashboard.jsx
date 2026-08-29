@@ -1,17 +1,17 @@
 import { useEffect, useState, useMemo } from 'react';
-import { httpsCallable } from 'firebase/functions';
-import { signOut } from 'firebase/auth';
 import {
   Plus,
   Download,
   Pencil,
+  Trash2,
   LogOut,
   Search,
   Archive,
   Loader2,
   FileWarning,
+  BookOpen,
 } from 'lucide-react';
-import { auth, functions } from '../firebase';
+import { auth, functions, httpsCallable, signOut } from '../firebase';
 import RecordFormModal from './RecordFormModal';
 import { exportCertificateAsPdf } from '../utils/pdfExport';
 
@@ -30,6 +30,7 @@ export default function AdminDashboard() {
   const [showArchived, setShowArchived] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   async function loadRecords() {
     setLoading(true);
@@ -37,7 +38,7 @@ export default function AdminDashboard() {
     try {
       const getAll = httpsCallable(functions, 'getAllBaptismRecords');
       const result = await getAll({ includeArchived: true });
-      setRecords(result.data);
+      setRecords(result.data || []);
     } catch {
       setLoadError('Could not load records. Please refresh.');
     } finally {
@@ -73,6 +74,24 @@ export default function AdminDashboard() {
     setModalOpen(true);
   }
 
+  async function handleDeleteRecord(record) {
+    const confirmDelete = window.confirm(
+      `Are you sure you want to permanently delete the baptism record for "${record.fullName}" (${record.accessCode})?`
+    );
+    if (!confirmDelete) return;
+
+    setDeletingId(record.id);
+    try {
+      const deleteFn = httpsCallable(functions, 'deleteBaptismRecord');
+      await deleteFn({ id: record.id });
+      await loadRecords();
+    } catch {
+      alert('Failed to delete the record. Please try again.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   function handleSaved() {
     setModalOpen(false);
     loadRecords();
@@ -88,14 +107,14 @@ export default function AdminDashboard() {
         <div className="flex items-center gap-3">
           <button
             onClick={openNewRecord}
-            className="font-sans font-medium text-sm bg-navy text-parchment-50 px-4 py-2.5 flex items-center gap-2 hover:bg-navy-dark transition-colors"
+            className="font-sans font-medium text-sm bg-navy text-parchment-50 px-4 py-2.5 flex items-center gap-2 hover:bg-navy-dark transition-colors cursor-pointer"
           >
             <Plus size={16} strokeWidth={2} />
             New record
           </button>
           <button
             onClick={() => signOut(auth)}
-            className="font-sans text-sm text-navy/60 hover:text-navy flex items-center gap-1.5 transition-colors"
+            className="font-sans text-sm text-navy/60 hover:text-navy flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <LogOut size={15} strokeWidth={2} />
             Sign out
@@ -113,7 +132,7 @@ export default function AdminDashboard() {
             className="w-full font-body bg-parchment-50 border border-navy/20 focus:border-gold pl-9 pr-3.5 py-2.5 outline-none transition-colors"
           />
         </div>
-        <label className="flex items-center gap-2 font-sans text-sm text-ink/70 whitespace-nowrap px-1">
+        <label className="flex items-center gap-2 font-sans text-sm text-ink/70 whitespace-nowrap px-1 cursor-pointer">
           <input
             type="checkbox"
             checked={showArchived}
@@ -136,9 +155,26 @@ export default function AdminDashboard() {
             <FileWarning size={22} strokeWidth={1.5} />
             {loadError}
           </div>
+        ) : records.length === 0 ? (
+          <div className="py-16 px-4 text-center max-w-md mx-auto">
+            <div className="w-12 h-12 rounded-full bg-navy/5 flex items-center justify-center mx-auto text-navy/60 mb-3">
+              <BookOpen size={20} strokeWidth={1.5} />
+            </div>
+            <h3 className="font-display font-semibold text-xl text-navy">No records in the registry</h3>
+            <p className="font-body text-ink/60 text-sm mt-1 leading-relaxed">
+              No baptism records have been added yet. Click &ldquo;New record&rdquo; to add the first parish baptism.
+            </p>
+            <button
+              onClick={openNewRecord}
+              className="mt-4 inline-flex items-center gap-2 font-sans font-medium text-sm bg-navy text-parchment-50 px-4 py-2 hover:bg-navy-dark transition-colors cursor-pointer"
+            >
+              <Plus size={15} />
+              Add first record
+            </button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center text-ink/50 font-body">
-            No records match. Try a different search, or create the first one.
+            No records match &ldquo;{query}&rdquo;. Try another search.
           </div>
         ) : (
           <table className="w-full text-left">
@@ -155,7 +191,7 @@ export default function AdminDashboard() {
               {filtered.map((record) => (
                 <tr key={record.id} className="border-b border-navy/5 last:border-0 hover:bg-navy/[0.02]">
                   <td className="py-3 px-4 font-display text-lg text-ink">{record.fullName}</td>
-                  <td className="py-3 px-4 font-sans text-sm text-navy">{record.accessCode}</td>
+                  <td className="py-3 px-4 font-sans text-sm text-navy font-medium">{record.accessCode}</td>
                   <td className="py-3 px-4 font-body text-sm text-ink/70">{formatDate(record.dateOfBaptism)}</td>
                   <td className="py-3 px-4">
                     <span
@@ -173,16 +209,28 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => exportCertificateAsPdf(record)}
                         title="Download PDF"
-                        className="text-navy/60 hover:text-navy transition-colors"
+                        className="text-navy/60 hover:text-navy transition-colors p-1"
                       >
                         <Download size={16} strokeWidth={2} />
                       </button>
                       <button
                         onClick={() => openEditRecord(record)}
                         title="Edit record"
-                        className="text-navy/60 hover:text-navy transition-colors"
+                        className="text-navy/60 hover:text-navy transition-colors p-1"
                       >
                         <Pencil size={16} strokeWidth={2} />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord(record)}
+                        disabled={deletingId === record.id}
+                        title="Delete record"
+                        className="text-wine/60 hover:text-wine transition-colors p-1 disabled:opacity-30"
+                      >
+                        {deletingId === record.id ? (
+                          <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={16} strokeWidth={2} />
+                        )}
                       </button>
                     </div>
                   </td>

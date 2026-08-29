@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
 import { Lock, AlertCircle, Loader2 } from 'lucide-react';
-import { auth } from '../firebase';
+import { auth, signInWithEmailAndPassword } from '../firebase';
 
 export default function AdminLogin() {
   const [email, setEmail] = useState('');
@@ -11,6 +10,10 @@ export default function AdminLogin() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!email.trim() || !password.trim()) {
+      setError('Please enter your parish email and password.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -28,7 +31,7 @@ export default function AdminLogin() {
         <Lock size={18} strokeWidth={2} />
       </div>
       <h1 className="font-display font-semibold text-2xl text-navy text-center mt-4">Admin Sign In</h1>
-      <p className="font-body text-ink/60 text-center text-sm mt-1">Baptism records administration</p>
+      <p className="font-body text-ink/60 text-center text-sm mt-1">Parish baptism records administration</p>
 
       <form onSubmit={handleSubmit} className="mt-7 space-y-4">
         <div>
@@ -39,9 +42,10 @@ export default function AdminLogin() {
             id="email"
             type="email"
             required
+            placeholder="registrar@parish.org"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full font-body bg-parchment-50 border border-navy/20 focus:border-gold px-3.5 py-2.5 mt-1 outline-none transition-colors"
+            className="w-full font-body bg-parchment-50 border border-navy/20 focus:border-gold px-3.5 py-2.5 mt-1 outline-none transition-colors placeholder:text-ink/30"
           />
         </div>
         <div>
@@ -52,9 +56,10 @@ export default function AdminLogin() {
             id="password"
             type="password"
             required
+            placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full font-body bg-parchment-50 border border-navy/20 focus:border-gold px-3.5 py-2.5 mt-1 outline-none transition-colors"
+            className="w-full font-body bg-parchment-50 border border-navy/20 focus:border-gold px-3.5 py-2.5 mt-1 outline-none transition-colors placeholder:text-ink/30"
           />
         </div>
 
@@ -68,7 +73,7 @@ export default function AdminLogin() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full font-sans font-medium text-sm bg-navy text-parchment-50 px-6 py-3 flex items-center justify-center gap-2 hover:bg-navy-dark disabled:opacity-50 transition-colors"
+          className="w-full font-sans font-medium text-sm bg-navy text-parchment-50 px-6 py-3 flex items-center justify-center gap-2 hover:bg-navy-dark disabled:opacity-50 transition-colors cursor-pointer"
         >
           {loading ? <Loader2 size={16} strokeWidth={2} className="animate-spin" /> : 'Sign in'}
         </button>

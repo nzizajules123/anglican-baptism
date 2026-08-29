@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
 import { Church } from 'lucide-react';
-import { auth } from './firebase';
+import { auth, onAuthStateChanged } from './firebase';
 import MemberLookup from './components/MemberLookup';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
