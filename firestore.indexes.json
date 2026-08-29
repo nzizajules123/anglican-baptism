@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "baptismRecords",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isArchived", "order": "ASCENDING" },
+        { "fieldPath": "dateOfBaptism", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

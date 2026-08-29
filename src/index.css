@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Source Serif 4', Georgia, serif;
+  color: #252118;
+  background-color: #F5EFE0;
+}
+
+::selection {
+  background-color: #B8933A;
+  color: #FBF8F1;
+}
+
+/* Visible keyboard focus everywhere */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #B8933A;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', serif;
+}
+
+.font-sans {
+  font-family: 'Inter', sans-serif;
+}
+
+/* Fine engraved rule, used sparingly as a structural device */
+.rule-gold {
+  background: linear-gradient(90deg, transparent, #B8933A, transparent);
+  height: 1px;
+}
+
+/* Ledger paper texture */
+.bg-ledger {
+  background-color: #F5EFE0;
+  background-image:
+    repeating-linear-gradient(
+      transparent,
+      transparent 34px,
+      rgba(27, 42, 69, 0.05) 35px
+    );
+}
