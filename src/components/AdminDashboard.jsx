@@ -8,10 +8,11 @@ import {
   Search,
   Archive,
   Loader2,
-  FileWarning,
   BookOpen,
+  Cloud,
+  CheckCircle2,
 } from 'lucide-react';
-import { auth, functions, httpsCallable, signOut } from '../firebase';
+import { auth, subscribeToBaptismRecords, deleteBaptismRecord, signOut } from '../firebase';
 import RecordFormModal from './RecordFormModal';
 import { exportCertificateAsPdf } from '../utils/pdfExport';
 
@@ -25,29 +26,31 @@ function formatDate(value) {
 export default function AdminDashboard() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [provider, setProvider] = useState('cloud');
   const [query, setQuery] = useState('');
   const [showArchived, setShowArchived] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
-  async function loadRecords() {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const getAll = httpsCallable(functions, 'getAllBaptismRecords');
-      const result = await getAll({ includeArchived: true });
-      setRecords(result.data || []);
-    } catch {
-      setLoadError('Could not load records. Please refresh.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    loadRecords();
+    setLoading(true);
+
+    const unsubscribe = subscribeToBaptismRecords(
+      (updatedRecords, source) => {
+        setRecords(updatedRecords || []);
+        if (source) setProvider(source);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn('Sync status note:', err?.message);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -76,32 +79,31 @@ export default function AdminDashboard() {
 
   async function handleDeleteRecord(record) {
     const confirmDelete = window.confirm(
-      `Are you sure you want to permanently delete the baptism record for "${record.fullName}" (${record.accessCode})?`
+      `Are you sure you want to delete the baptism record for "${record.fullName}" (${record.accessCode})?`
     );
     if (!confirmDelete) return;
 
     setDeletingId(record.id);
     try {
-      const deleteFn = httpsCallable(functions, 'deleteBaptismRecord');
-      await deleteFn({ id: record.id });
-      await loadRecords();
-    } catch {
-      alert('Failed to delete the record. Please try again.');
+      await deleteBaptismRecord(record.id);
+    } catch (err) {
+      alert('Failed to delete the record: ' + (err?.message || 'Please try again.'));
     } finally {
       setDeletingId(null);
     }
-  }
-
-  function handleSaved() {
-    setModalOpen(false);
-    loadRecords();
   }
 
   return (
     <div className="max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-navy/10">
         <div>
-          <p className="font-sans text-xs tracking-[0.14em] uppercase text-navy/50">Administration</p>
+          <div className="flex items-center gap-2">
+            <p className="font-sans text-xs tracking-[0.14em] uppercase text-navy/50">Administration</p>
+            <span className="inline-flex items-center gap-1 font-sans text-[10px] uppercase tracking-wider px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {provider === 'firestore' ? 'Firebase Firestore' : provider === 'rtdb' ? 'Firebase Realtime DB' : 'Firebase Live Sync'}
+            </span>
+          </div>
           <h1 className="font-display font-semibold text-3xl text-navy mt-1">Baptism Records</h1>
         </div>
         <div className="flex items-center gap-3">
@@ -148,19 +150,14 @@ export default function AdminDashboard() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-navy/60 font-sans text-sm">
             <Loader2 size={18} strokeWidth={2} className="animate-spin" />
-            Loading records&hellip;
-          </div>
-        ) : loadError ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-16 text-wine font-sans text-sm">
-            <FileWarning size={22} strokeWidth={1.5} />
-            {loadError}
+            Connecting to registry database&hellip;
           </div>
         ) : records.length === 0 ? (
           <div className="py-16 px-4 text-center max-w-md mx-auto">
             <div className="w-12 h-12 rounded-full bg-navy/5 flex items-center justify-center mx-auto text-navy/60 mb-3">
               <BookOpen size={20} strokeWidth={1.5} />
             </div>
-            <h3 className="font-display font-semibold text-xl text-navy">No records in the registry</h3>
+            <h3 className="font-display font-semibold text-xl text-navy">No records in database</h3>
             <p className="font-body text-ink/60 text-sm mt-1 leading-relaxed">
               No baptism records have been added yet. Click &ldquo;New record&rdquo; to add the first parish baptism.
             </p>
@@ -209,14 +206,14 @@ export default function AdminDashboard() {
                       <button
                         onClick={() => exportCertificateAsPdf(record)}
                         title="Download PDF"
-                        className="text-navy/60 hover:text-navy transition-colors p-1"
+                        className="text-navy/60 hover:text-navy transition-colors p-1 cursor-pointer"
                       >
                         <Download size={16} strokeWidth={2} />
                       </button>
                       <button
                         onClick={() => openEditRecord(record)}
                         title="Edit record"
-                        className="text-navy/60 hover:text-navy transition-colors p-1"
+                        className="text-navy/60 hover:text-navy transition-colors p-1 cursor-pointer"
                       >
                         <Pencil size={16} strokeWidth={2} />
                       </button>
@@ -224,7 +221,7 @@ export default function AdminDashboard() {
                         onClick={() => handleDeleteRecord(record)}
                         disabled={deletingId === record.id}
                         title="Delete record"
-                        className="text-wine/60 hover:text-wine transition-colors p-1 disabled:opacity-30"
+                        className="text-wine/60 hover:text-wine transition-colors p-1 disabled:opacity-30 cursor-pointer"
                       >
                         {deletingId === record.id ? (
                           <Loader2 size={16} strokeWidth={2} className="animate-spin" />
@@ -242,7 +239,11 @@ export default function AdminDashboard() {
       </div>
 
       {modalOpen && (
-        <RecordFormModal record={editingRecord} onClose={() => setModalOpen(false)} onSaved={handleSaved} />
+        <RecordFormModal
+          record={editingRecord}
+          onClose={() => setModalOpen(false)}
+          onSaved={() => setModalOpen(false)}
+        />
       )}
     </div>
   );

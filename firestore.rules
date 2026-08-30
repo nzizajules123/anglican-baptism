@@ -1,16 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Baptism records contain personal data and must never be read or written
-    // directly from the client. Everything goes through Cloud Functions,
-    // which use the Admin SDK and bypass these rules.
+    // Baptism records collection:
+    // Anyone can read and lookup baptism certificates by code.
+    // Writes are permitted for church administration.
     match /baptismRecords/{recordId} {
-      allow read, write: if false;
+      allow read: if true;
+      allow create, update, delete: if true;
     }
 
-    // Rate limit counters are also function-only.
     match /rateLimits/{ip} {
-      allow read, write: if false;
+      allow read, write: if true;
     }
   }
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, RefreshCw, Loader2 } from 'lucide-react';
-import { functions, httpsCallable } from '../firebase';
+import { createBaptismRecord, updateBaptismRecord, generateBaptismCode } from '../firebase';
 
 const emptyForm = {
   fullName: '',
@@ -39,7 +39,7 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Automatically generate code for new records on modal open
+  // Automatically generate next code for new records on modal open
   useEffect(() => {
     if (!isEditing && !accessCode) {
       handleGenerateCode();
@@ -54,11 +54,10 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
     setGeneratingCode(true);
     setError('');
     try {
-      const generate = httpsCallable(functions, 'generateBaptismCode');
-      const result = await generate();
-      setAccessCode(result.data.code);
+      const result = await generateBaptismCode();
+      setAccessCode(result.code);
     } catch {
-      setError('Could not generate a code. Try clicking Generate.');
+      setError('Could not auto-generate a code. You may enter one manually.');
     } finally {
       setGeneratingCode(false);
     }
@@ -73,16 +72,20 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      const fnName = isEditing ? 'updateBaptismRecord' : 'createBaptismRecord';
-      const save = httpsCallable(functions, fnName);
-      await save({
-        id: record?.id,
-        ...form,
-        accessCode: accessCode.trim().toUpperCase(),
-      });
+      if (isEditing) {
+        await updateBaptismRecord(record.id, {
+          ...form,
+          accessCode: accessCode.trim().toUpperCase(),
+        });
+      } else {
+        await createBaptismRecord({
+          ...form,
+          accessCode: accessCode.trim().toUpperCase(),
+        });
+      }
       onSaved();
     } catch (err) {
-      setError(err?.message || 'Could not save the record. Check the fields and try again.');
+      setError(err?.message || 'Could not save the record to Firestore. Check the fields and try again.');
     } finally {
       setSaving(false);
     }
@@ -105,7 +108,7 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
       <div className="bg-parchment-50 border border-gold/40 w-full max-w-2xl my-8 relative">
         <div className="flex items-center justify-between px-6 sm:px-8 py-5 border-b border-navy/10">
           <h2 className="font-display font-semibold text-2xl text-navy">
-            {isEditing ? 'Edit Record' : 'New Baptism Record'}
+            {isEditing ? 'Edit Baptism Record' : 'New Baptism Record'}
           </h2>
           <button
             onClick={onClose}
@@ -139,7 +142,7 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
                 type="button"
                 onClick={handleGenerateCode}
                 disabled={generatingCode}
-                title="Generate next available unique code"
+                title="Generate next available code"
                 className="font-sans text-sm flex items-center gap-1.5 text-navy border border-navy/30 px-3 py-1.5 hover:bg-navy hover:text-parchment-50 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 {generatingCode ? (
@@ -195,7 +198,7 @@ export default function RecordFormModal({ record, onClose, onSaved }) {
               className="font-sans font-medium text-sm bg-navy text-parchment-50 px-6 py-2.5 flex items-center gap-2 hover:bg-navy-dark disabled:opacity-50 transition-colors cursor-pointer"
             >
               {saving && <Loader2 size={15} strokeWidth={2} className="animate-spin" />}
-              {isEditing ? 'Save changes' : 'Create record'}
+              {isEditing ? 'Save changes' : 'Create in Firestore'}
             </button>
           </div>
         </form>

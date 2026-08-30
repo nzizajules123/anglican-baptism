@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Search, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
-import { functions, httpsCallable } from '../firebase';
+import { getBaptismRecordByCode } from '../firebase';
 import CertificateCard from './CertificateCard';
 
 export default function MemberLookup() {
   const [code, setCode] = useState('');
-  const [status, setStatus] = useState('idle'); // idle | loading | error | rate-limited
+  const [status, setStatus] = useState('idle'); // idle | loading | error
   const [errorMessage, setErrorMessage] = useState('');
   const [record, setRecord] = useState(null);
 
@@ -17,18 +17,12 @@ export default function MemberLookup() {
     setErrorMessage('');
 
     try {
-      const getRecord = httpsCallable(functions, 'getBaptismRecordByCode');
-      const result = await getRecord({ code: code.trim() });
-      setRecord(result.data);
+      const data = await getBaptismRecordByCode(code.trim());
+      setRecord(data);
       setStatus('idle');
     } catch (err) {
-      if (err.code === 'functions/resource-exhausted') {
-        setStatus('rate-limited');
-        setErrorMessage('Too many attempts. Please wait a few moments before trying again.');
-      } else {
-        setStatus('error');
-        setErrorMessage('No record was found for that code. Please check your certificate code.');
-      }
+      setStatus('error');
+      setErrorMessage(err?.message || 'No baptism record was found for that code. Please check your certificate code.');
     }
   }
 
@@ -65,13 +59,13 @@ export default function MemberLookup() {
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="EAR-0000"
+            placeholder="EAR-0001"
             autoComplete="off"
             className="w-full font-display text-2xl tracking-[0.08em] text-center text-navy bg-parchment-50 border-2 border-navy/20 focus:border-gold px-4 py-4 outline-none placeholder:text-navy/25 transition-colors"
           />
         </div>
 
-        {(status === 'error' || status === 'rate-limited') && (
+        {status === 'error' && (
           <div className="flex items-center justify-center gap-2 mt-3 text-wine font-sans text-sm">
             <AlertCircle size={15} strokeWidth={2} />
             <span>{errorMessage}</span>
@@ -81,7 +75,7 @@ export default function MemberLookup() {
         <button
           type="submit"
           disabled={status === 'loading' || !code.trim()}
-          className="mt-5 w-full font-sans font-medium text-sm bg-navy text-parchment-50 px-6 py-3.5 flex items-center justify-center gap-2 hover:bg-navy-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="mt-5 w-full font-sans font-medium text-sm bg-navy text-parchment-50 px-6 py-3.5 flex items-center justify-center gap-2 hover:bg-navy-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           {status === 'loading' ? (
             <>
