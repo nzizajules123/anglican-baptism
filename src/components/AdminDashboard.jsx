@@ -11,9 +11,13 @@ import {
   BookOpen,
   Cloud,
   CheckCircle2,
+  FileText,
+  PenTool,
+  Settings,
 } from 'lucide-react';
 import { auth, subscribeToBaptismRecords, deleteBaptismRecord, signOut } from '../firebase';
 import RecordFormModal from './RecordFormModal';
+import CertificateDesignModal from './CertificateDesignModal';
 import { exportCertificateAsPdf } from '../utils/pdfExport';
 
 function formatDate(value) {
@@ -30,8 +34,10 @@ export default function AdminDashboard() {
   const [query, setQuery] = useState('');
   const [showArchived, setShowArchived] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [designModalOpen, setDesignModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [exportingId, setExportingId] = useState(null);
 
   useEffect(() => {
     setLoading(true);
@@ -77,6 +83,18 @@ export default function AdminDashboard() {
     setModalOpen(true);
   }
 
+  async function handleExportPdf(record) {
+    setExportingId(record.id);
+    try {
+      await exportCertificateAsPdf(record);
+    } catch (err) {
+      console.error('Export error:', err);
+      alert('Could not export PDF certificate. Please try again.');
+    } finally {
+      setExportingId(null);
+    }
+  }
+
   async function handleDeleteRecord(record) {
     const confirmDelete = window.confirm(
       `Are you sure you want to delete the baptism record for "${record.fullName}" (${record.accessCode})?`
@@ -106,7 +124,15 @@ export default function AdminDashboard() {
           </div>
           <h1 className="font-display font-semibold text-3xl text-navy mt-1">Baptism Records</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setDesignModalOpen(true)}
+            className="font-sans font-medium text-sm bg-parchment-50 hover:bg-parchment-100 text-navy border border-navy/25 px-3.5 py-2.5 flex items-center gap-2 transition-colors shadow-2xs cursor-pointer"
+            title="Configure Officiant Signature Image and Certificate PDF Layout"
+          >
+            <Settings size={16} className="text-gold-dark" />
+            <span>Admin Settings (Signature &amp; PDF)</span>
+          </button>
           <button
             onClick={openNewRecord}
             className="font-sans font-medium text-sm bg-navy text-parchment-50 px-4 py-2.5 flex items-center gap-2 hover:bg-navy-dark transition-colors cursor-pointer"
@@ -202,31 +228,37 @@ export default function AdminDashboard() {
                     </span>
                   </td>
                   <td className="py-3 px-4">
-                    <div className="flex items-center justify-end gap-3">
+                    <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={() => exportCertificateAsPdf(record)}
-                        title="Download PDF"
-                        className="text-navy/60 hover:text-navy transition-colors p-1 cursor-pointer"
+                        onClick={() => handleExportPdf(record)}
+                        disabled={exportingId === record.id}
+                        title="Export Record as PDF (Cormorant Garamond)"
+                        className="inline-flex items-center gap-1 font-sans text-xs text-navy/80 hover:text-navy bg-navy/5 hover:bg-navy/10 border border-navy/15 px-2.5 py-1 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <Download size={16} strokeWidth={2} />
+                        {exportingId === record.id ? (
+                          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+                        ) : (
+                          <Download size={13} strokeWidth={2} />
+                        )}
+                        <span className="hidden sm:inline">Export PDF</span>
                       </button>
                       <button
                         onClick={() => openEditRecord(record)}
                         title="Edit record"
-                        className="text-navy/60 hover:text-navy transition-colors p-1 cursor-pointer"
+                        className="text-navy/60 hover:text-navy transition-colors p-1.5 hover:bg-navy/5 cursor-pointer"
                       >
-                        <Pencil size={16} strokeWidth={2} />
+                        <Pencil size={15} strokeWidth={2} />
                       </button>
                       <button
                         onClick={() => handleDeleteRecord(record)}
                         disabled={deletingId === record.id}
                         title="Delete record"
-                        className="text-wine/60 hover:text-wine transition-colors p-1 disabled:opacity-30 cursor-pointer"
+                        className="text-wine/60 hover:text-wine transition-colors p-1.5 hover:bg-wine/5 disabled:opacity-30 cursor-pointer"
                       >
                         {deletingId === record.id ? (
-                          <Loader2 size={16} strokeWidth={2} className="animate-spin" />
+                          <Loader2 size={15} strokeWidth={2} className="animate-spin" />
                         ) : (
-                          <Trash2 size={16} strokeWidth={2} />
+                          <Trash2 size={15} strokeWidth={2} />
                         )}
                       </button>
                     </div>
@@ -244,6 +276,10 @@ export default function AdminDashboard() {
           onClose={() => setModalOpen(false)}
           onSaved={() => setModalOpen(false)}
         />
+      )}
+
+      {designModalOpen && (
+        <CertificateDesignModal onClose={() => setDesignModalOpen(false)} />
       )}
     </div>
   );

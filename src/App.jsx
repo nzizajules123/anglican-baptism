@@ -55,7 +55,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 px-5 py-14 sm:py-20">
+      <main className="flex-1 px-3 sm:px-5 py-8 sm:py-16">
         {view === 'member' && <MemberLookup />}
         {view === 'admin' && (user ? <AdminDashboard /> : <AdminLogin />)}
       </main>

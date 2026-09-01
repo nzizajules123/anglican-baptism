@@ -11,6 +11,7 @@ import {
   collection,
   doc,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   getDocs,
@@ -275,28 +276,40 @@ export function subscribeToBaptismRecords(onRecordsChanged, onError) {
  * Looks up a single baptism record by its unique access code.
  */
 export async function getBaptismRecordByCode(code) {
-  const formattedCode = (code || '').trim().toUpperCase();
-  if (!formattedCode) {
+  const raw = (code || '').trim().toUpperCase();
+  if (!raw) {
     throw new Error('A valid record code is required.');
   }
+
+  // Extract digits and generate search candidates
+  const digits = raw.replace(/\D/g, '');
+  const candidateCodes = new Set([
+    raw,
+    raw.startsWith('EAR-') ? raw : `EAR-${raw}`,
+    digits ? `EAR-${digits}` : null,
+    digits ? `EAR-${digits.padStart(4, '0')}` : null,
+    digits ? digits : null,
+  ].filter(Boolean));
 
   // 1. Try Firestore
   if (db) {
     try {
-      const q = query(collection(db, BAPTISM_COLLECTION), where('accessCode', '==', formattedCode));
-      const snapshot = await getDocs(q);
+      for (const candidate of candidateCodes) {
+        const q = query(collection(db, BAPTISM_COLLECTION), where('accessCode', '==', candidate));
+        const snapshot = await getDocs(q);
 
-      if (!snapshot.empty) {
-        const docSnap = snapshot.docs[0];
-        const data = docSnap.data();
-        return {
-          id: docSnap.id,
-          ...data,
-          createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt,
-          updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : data.updatedAt,
-          dateOfBirth: data.dateOfBirth?.toDate ? data.dateOfBirth.toDate().toISOString() : data.dateOfBirth,
-          dateOfBaptism: data.dateOfBaptism?.toDate ? data.dateOfBaptism.toDate().toISOString() : data.dateOfBaptism,
-        };
+        if (!snapshot.empty) {
+          const docSnap = snapshot.docs[0];
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            ...data,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt,
+            updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : data.updatedAt,
+            dateOfBirth: data.dateOfBirth?.toDate ? data.dateOfBirth.toDate().toISOString() : data.dateOfBirth,
+            dateOfBaptism: data.dateOfBaptism?.toDate ? data.dateOfBaptism.toDate().toISOString() : data.dateOfBaptism,
+          };
+        }
       }
     } catch (firestoreErr) {
       console.warn('Firestore code lookup notice:', firestoreErr.message);
@@ -309,7 +322,10 @@ export async function getBaptismRecordByCode(code) {
       const snapshot = await rtdbGet(rtdbRef(rtdb, 'baptismRecords'));
       if (snapshot.exists()) {
         const val = snapshot.val();
-        const matchKey = Object.keys(val).find((k) => val[k]?.accessCode?.toUpperCase() === formattedCode);
+        const matchKey = Object.keys(val).find((k) => {
+          const codeVal = val[k]?.accessCode?.toUpperCase();
+          return candidateCodes.has(codeVal);
+        });
         if (matchKey) {
           return { id: matchKey, ...val[matchKey] };
         }
@@ -321,7 +337,7 @@ export async function getBaptismRecordByCode(code) {
 
   // 3. Try local mirror
   const localList = getLocalFallbackRecords();
-  const match = localList.find((r) => r.accessCode?.toUpperCase() === formattedCode);
+  const match = localList.find((r) => candidateCodes.has(r.accessCode?.toUpperCase()));
   if (match) {
     return match;
   }
@@ -640,4 +656,116 @@ export async function signOut(authInstance) {
   }
   saveLocalUser(null);
   notifyLocalAuthListeners(null);
+}
+
+// ==========================================
+// Certificate & Signature Design Settings
+// ==========================================
+
+const SETTINGS_COLLECTION = 'systemSettings';
+const CERTIFICATE_SETTINGS_DOC = 'certificateDesign';
+const STORAGE_KEY_CERT_SETTINGS = 'ear_baptism_cert_settings_v1';
+
+export const defaultCertificateSettings = {
+  churchName: 'The Anglican Church',
+  dioceseName: 'Diocese of Rwanda • Parish Registry',
+  certificateTitle: 'Certificate of Holy Baptism',
+  certifyText: 'This is to certify that',
+  officiantSignatureUrl: 'https://api.iconify.design/lucide:pen-tool.svg',
+  officiantName: 'Rev. Emmanuel Rugamba',
+  officiantTitle: 'Officiating Priest / Rector',
+  registrarTitle: 'Officiant / Registrar Signature',
+  sealText: 'PARISH REGISTRY SEAL',
+  showSignature: true,
+  showSeal: true,
+};
+
+// Elegant cursive default priestly signature data URL (vector ink)
+export const DEFAULT_SAMPLE_SIGNATURE =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="320" height="90" viewBox="0 0 320 90"><path d="M 25 55 C 45 15, 60 75, 75 35 C 85 10, 95 65, 115 45 C 135 25, 145 60, 165 40 C 185 20, 200 70, 230 35 M 45 68 Q 140 85 285 48 M 65 25 L 65 72 M 175 20 L 195 20" fill="none" stroke="%231B2A45" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+export function getLocalCertificateSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CERT_SETTINGS);
+    if (raw) {
+      return { ...defaultCertificateSettings, ...JSON.parse(raw) };
+    }
+  } catch {}
+  return { ...defaultCertificateSettings, officiantSignatureUrl: DEFAULT_SAMPLE_SIGNATURE };
+}
+
+export function saveLocalCertificateSettings(settings) {
+  try {
+    localStorage.setItem(STORAGE_KEY_CERT_SETTINGS, JSON.stringify(settings));
+  } catch {}
+}
+
+const certSettingsListeners = new Set();
+
+export function subscribeToCertificateSettings(callback) {
+  const initial = getLocalCertificateSettings();
+  callback(initial);
+  certSettingsListeners.add(callback);
+
+  let fsUnsub = null;
+  let rtdbUnsub = null;
+
+  if (db) {
+    try {
+      fsUnsub = onSnapshot(doc(db, SETTINGS_COLLECTION, CERTIFICATE_SETTINGS_DOC), (snap) => {
+        if (snap.exists()) {
+          const data = { ...defaultCertificateSettings, ...snap.data() };
+          saveLocalCertificateSettings(data);
+          callback(data);
+        }
+      });
+    } catch (e) {
+      console.warn('Firestore cert settings listener note:', e?.message);
+    }
+  }
+
+  if (rtdb) {
+    try {
+      const dbRef = rtdbRef(rtdb, 'settings/certificateDesign');
+      rtdbUnsub = rtdbOnValue(dbRef, (snap) => {
+        if (snap.exists()) {
+          const data = { ...defaultCertificateSettings, ...snap.val() };
+          saveLocalCertificateSettings(data);
+          callback(data);
+        }
+      });
+    } catch (e) {
+      console.warn('RTDB cert settings listener note:', e?.message);
+    }
+  }
+
+  return () => {
+    if (fsUnsub) try { fsUnsub(); } catch {}
+    if (rtdbUnsub) try { rtdbUnsub(); } catch {}
+    certSettingsListeners.delete(callback);
+  };
+}
+
+export async function saveCertificateSettings(newSettings) {
+  const merged = { ...defaultCertificateSettings, ...newSettings, updatedAt: new Date().toISOString() };
+  saveLocalCertificateSettings(merged);
+  certSettingsListeners.forEach((cb) => cb(merged));
+
+  if (db) {
+    try {
+      await setDoc(doc(db, SETTINGS_COLLECTION, CERTIFICATE_SETTINGS_DOC), merged, { merge: true });
+    } catch (fsErr) {
+      console.warn('Firestore save cert settings note:', fsErr?.message);
+    }
+  }
+
+  if (rtdb) {
+    try {
+      await rtdbSet(rtdbRef(rtdb, 'settings/certificateDesign'), merged);
+    } catch (rtdbErr) {
+      console.warn('RTDB save cert settings note:', rtdbErr?.message);
+    }
+  }
+
+  return merged;
 }
